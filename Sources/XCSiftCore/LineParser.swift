@@ -139,6 +139,12 @@ public struct LineParser: Sendable {
     private(set) var swiftTestingSkippedCases: Int = 0
     /// A passing run summary is completion evidence even when every test was skipped.
     private(set) var sawSwiftTestingRunSuccess: Bool = false
+    /// The duration of each passing Swift Testing test without a display name, by function name.
+    /// In Swift Testing's own output, such a pass is not a `.testPassed` event, because every suite
+    /// that declares the function shares the name and flaky-test detection would match it to another
+    /// suite's failure. Slow-test detection has no such problem. A name that two suites share keeps
+    /// the longer duration. (`--xcbeautify` input still reports these passes as `.testPassed`.)
+    private(set) var swiftTestingFunctionPassDurations: [String: Double] = [:]
     /// Tests Swift Testing said it started and never reported an outcome for. Xcode's console
     /// transcript drops lines under load, so a count taken from it can be short — and saying by
     /// how much is the difference between a number that is wrong and one that is qualified.
@@ -1917,6 +1923,12 @@ public struct LineParser: Sendable {
             startedSwiftTestingTests.insert(report.name)
         case .passed:
             if lastStartedTestName == report.name { lastStartedTestName = nil }
+            if report.isFunctionName, let duration = report.duration {
+                swiftTestingFunctionPassDurations[report.name] = max(
+                    swiftTestingFunctionPassDurations[report.name] ?? 0,
+                    duration
+                )
+            }
             guard seenSwiftTestingOutcomes.insert(report.name).inserted else { return }
             swiftTestingPassedCases += report.cases
         case .failed:

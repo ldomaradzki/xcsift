@@ -483,11 +483,22 @@ public struct StreamingOutputParser {
             seenNames.insert(name)
         }
         for (name, duration) in state.failedTestDurations where duration > threshold {
-            if !seenNames.contains(name) {
+            if seenNames.insert(name).inserted {
                 slow.append(SlowTest(test: name, duration: duration))
             }
         }
-        return slow.sorted { $0.duration > $1.duration }
+        // Swift Testing tests without a display name: their passes are kept out of the events above.
+        // Another suite can report a failure under the same name, so the longer duration wins.
+        for (name, duration) in lineParser.swiftTestingFunctionPassDurations where duration > threshold {
+            if seenNames.insert(name).inserted {
+                slow.append(SlowTest(test: name, duration: duration))
+            } else if let index = slow.firstIndex(where: { $0.test == name }), duration > slow[index].duration {
+                slow[index] = SlowTest(test: name, duration: duration)
+            }
+        }
+        // A dictionary has no fixed order, so the name orders tests of equal duration. Without it, the
+        // same input gave a different order in each run.
+        return slow.sorted { $0.duration != $1.duration ? $0.duration > $1.duration : $0.test < $1.test }
     }
 
     private func detectFlakyTests() -> [String] {
