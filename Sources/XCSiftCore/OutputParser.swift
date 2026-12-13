@@ -483,7 +483,13 @@ public struct StreamingOutputParser {
             seenNames.insert(name)
         }
         for (name, duration) in state.failedTestDurations where duration > threshold {
-            if !seenNames.contains(name) {
+            if seenNames.insert(name).inserted {
+                slow.append(SlowTest(test: name, duration: duration))
+            }
+        }
+        // Swift Testing tests without a display name: their passes are kept out of the events above.
+        for (name, duration) in lineParser.swiftTestingFunctionPassDurations where duration > threshold {
+            if seenNames.insert(name).inserted {
                 slow.append(SlowTest(test: name, duration: duration))
             }
         }
