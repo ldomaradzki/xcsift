@@ -94,6 +94,13 @@ public struct LineParser: Sendable {
     /// The budget is in bytes, so a non-ASCII diagnostic spends two to four bytes per character.
     public static let maximumLineBytes = 64 * 1024
 
+    /// The line without its terminal escape sequences (``TextLines/withoutEscapeSequences(_:)``).
+    /// An overlong line stays as it is, so the parsers ignore it. The streaming reader also ignores
+    /// it before anything removes its escape sequences, so all input paths measure the same line.
+    static func withoutEscapeSequences(_ line: String) -> String {
+        line.utf8.count > maximumLineBytes ? line : TextLines.withoutEscapeSequences(line)
+    }
+
     // MARK: - Multi-line linker state
     private var currentLinkerArchitecture: String?
     private var pendingLinkerSymbol: String?
@@ -288,9 +295,11 @@ public struct LineParser: Sendable {
     /// final line to retrieve any events still in the buffer.
     ///
     /// - Parameter line: A single line of raw build output (no trailing newline required).
+    ///   Terminal escape sequences, such as colour codes, are removed before the line is parsed.
     /// - Returns: `.consumed(event)` when a ``ParseEvent`` was produced, `.buffering` when
     ///   the line was held for look-ahead, or `.ignored` when no pattern matched.
     public mutating func feed(_ line: String) -> LineResult {
+        let line = Self.withoutEscapeSequences(line)
         didMergeCurrentLine = false
         droppedDeadBufferedLine = false
         if !eventQueue.isEmpty {

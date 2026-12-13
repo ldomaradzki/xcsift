@@ -461,6 +461,14 @@ explicitly:
   instead, and every path that takes whole text rather than a stream goes through it: `OutputParser`,
   the MCP sifter's classification and parsing, and `BuildLogReference`.
 
+- **Colour codes.** `swift build` colours the compiler's diagnostics even when its output goes to a pipe,
+  and a code between `error:` and the message hides the diagnostic.
+  `TextLines.withoutEscapeSequences` removes the terminal escape sequences.
+  `StreamingOutputParser.feed` and `LineParser.feed` call it before any parser reads the line.
+  The MCP sifter's classification and `BuildLogReference` call it too.
+  A line over `LineParser.maximumLineBytes` keeps its escape sequences and is ignored,
+  as the streaming reader ignores it.
+
 - **A non-finite duration** (`Double("inf")` parses) cannot be encoded, and would turn a finished
   build into an encoding error. `LineParser.finiteDuration` drops it.
 
