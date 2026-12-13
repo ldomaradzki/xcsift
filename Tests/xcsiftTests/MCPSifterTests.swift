@@ -440,6 +440,21 @@ final class BuildOutputSifterTests: XCTestCase {
         XCTAssertFalse(outcome.changesContent)
     }
 
+    /// The parsed message kept the `\r` of a CRLF log, so it did not match the summary,
+    /// and the proxy appended the log.
+    func testDoesNotRepeatWhatTheSummaryAlreadySaysForACRLFLog() {
+        let fileSystem = MCPFixtures.fileSystem()
+        fileSystem.fileContents["/tmp/logs/build.log"] = MCPFixtures.failingBuild.replacingOccurrences(
+            of: "\n",
+            with: "\r\n"
+        )
+
+        let outcome = makeSifter(fileSystem: fileSystem)
+            .sift(text: MCPFixtures.summary(referencing: "/tmp/logs/build.log"))
+
+        XCTAssertFalse(outcome.changesContent)
+    }
+
     func testAppendsDiagnosticsTheSummaryOmits() throws {
         let fileSystem = MCPFixtures.fileSystem()
         fileSystem.fileContents["/tmp/logs/build.log"] = MCPFixtures.failingBuild + "\n" + MCPFixtures.warningBuild

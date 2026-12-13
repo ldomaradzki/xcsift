@@ -299,7 +299,7 @@ The codebase follows a modular architecture:
    - Outputs JSON or TOON format (controlled by `--format` / `-f` flag)
 
 1b. **StreamingLineReader.swift** - Bounded stdin reader
-   - Reads 64 KiB chunks and frames lines on the newline byte (CRLF input keeps a trailing `\r`)
+   - Reads 64 KiB chunks and frames lines on the newline byte (it drops the `\r` of CRLF input before it decodes the line)
    - Lines longer than `LineParser.maximumLineBytes` (64 KiB) are ignored and reported to stderr
 
 2. **OutputParser.swift** - Core parsing logic
@@ -462,6 +462,12 @@ explicitly:
   `\r\n` as a single `Character`. `TextLines.split` (XCSiftCore) splits on the newline *byte*
   instead, and every path that takes whole text rather than a stream goes through it: `OutputParser`,
   the MCP sifter's classification and parsing, and `BuildLogReference`.
+  `StreamingLineReader` drops the `\r` of CRLF input before it decodes a line, at no cost.
+  A line from `TextLines.split` or from a direct caller still ends in `\r`.
+  `LineParser.processLine` removes every trailing `\r` before any parser reads the line,
+  and `XcodeTestResults` does the same,
+  so no message ends in `\r` and the checks for the end of a line work
+  (`Undefined symbols for architecture arm64:` and `duplicate symbol` were lost).
 
 - **Colour codes.** `swift build` colours the compiler's diagnostics even when its output goes to a pipe,
   and a code between `error:` and the message hides the diagnostic.

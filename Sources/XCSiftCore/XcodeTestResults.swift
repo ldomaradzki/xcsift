@@ -49,7 +49,7 @@ public enum XcodeTestResults {
         var blocks: [[String]] = []
         var current: [String]?
 
-        for line in TextLines.split(text) {
+        for line in TextLines.split(text).map(LineParser.withoutCarriageReturns) {
             if let total = value(of: Marker.totalResults, in: line), blocks.isEmpty, current == nil {
                 declaredTotal = Int(total)
                 continue
