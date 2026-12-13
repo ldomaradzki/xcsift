@@ -67,7 +67,8 @@ public enum ParseEvent: Codable, Sendable {
 public enum LineResult {
     /// The line (or a previously buffered line) produced a ``ParseEvent``.
     case consumed(ParseEvent)
-    /// The line is being held pending a look-ahead; no event is available yet.
+    /// The line is being held pending a look-ahead, or its text joined an event that is held;
+    /// no event is available yet.
     case buffering
     /// The line did not match any recognized pattern and was discarded.
     case ignored
@@ -152,6 +153,11 @@ public struct LineParser: Sendable {
     // MARK: - Look-ahead / look-back state
     private var pendingRecordedIssueLine: String?
 
+    /// An `xcodebuild: error:` that ends in `:`, held while the indented lines after it arrive.
+    /// xcodebuild explains the error there: the destination it could not match, the reason, and
+    /// the destinations that the scheme can use. Each line joins the message after a space.
+    private var pendingXcodebuildError: BuildError?
+
     /// A processed line kept for look-back. `claimed` says a parser produced an event for it, so it
     /// is reported on its own and is not another event's context.
     private struct LookBackLine {
@@ -234,11 +240,14 @@ public struct LineParser: Sendable {
         let queued = eventQueue.count
         // A recorded-issue line held for look-ahead will produce exactly one future event.
         let bufferedLookAhead = pendingRecordedIssueLine != nil ? 1 : 0
-        return queued + bufferedLookAhead
+        // So will a held xcodebuild error.
+        let heldError = pendingXcodebuildError != nil ? 1 : 0
+        return queued + bufferedLookAhead + heldError
     }
 
     /// `true` if the line most recently passed to ``feed(_:)`` had its text folded into the
-    /// delivered event's content (currently: `↳`/details comment-continuation lines).
+    /// delivered event's content (`↳`/details comment-continuation lines), or into a held
+    /// xcodebuild error (the indented lines that explain it).
     ///
     /// Used by ``TrackingLineParser`` to distinguish a true content merge (the current line's
     /// range must extend to cover the merged line) from a mere drain trigger (an unrelated line
@@ -278,8 +287,9 @@ public struct LineParser: Sendable {
     /// ```
     ///
     /// The method may return `.buffering` when look-ahead is needed (e.g. Swift Testing
-    /// `#expect` comments that span two consecutive lines). Call ``flush()`` after the
-    /// final line to retrieve any events still in the buffer.
+    /// `#expect` comments that span two consecutive lines, or an `xcodebuild: error:` that
+    /// continues on the indented lines after it). Call ``flush()`` after the final line to
+    /// retrieve any events still in the buffer.
     ///
     /// - Parameter line: A single line of raw build output (no trailing newline required).
     /// - Returns: `.consumed(event)` when a ``ParseEvent`` was produced, `.buffering` when
@@ -287,6 +297,7 @@ public struct LineParser: Sendable {
     public mutating func feed(_ line: String) -> LineResult {
         didMergeCurrentLine = false
         droppedDeadBufferedLine = false
+        if let result = continueXcodebuildError(line) { return result }
         if !eventQueue.isEmpty {
             // Drain one queued event; schedule current line for next call.
             let queued = eventQueue.removeFirst()
@@ -302,9 +313,51 @@ public struct LineParser: Sendable {
         let candidates = Self.relevantCandidates(in: line)
         if candidates.contains(.recordedIssue), line.contains(XcodebuildSymbols.recordedIssue) {
             pendingRecordedIssueLine = line
-        } else if let event = processLine(line, candidates: candidates) {
+        } else if let event = processLine(line, candidates: candidates), !holdsXcodebuildError(event, line: line) {
             eventQueue.append(event)
         }
+    }
+
+    /// Holds `event` when it is an `xcodebuild: error:` that ends in `:`, because the lines that
+    /// explain it come next. Returns `false` for any other event, which the caller delivers.
+    private mutating func holdsXcodebuildError(_ event: ParseEvent, line: String) -> Bool {
+        guard case .error(let error) = event, line.hasPrefix(XcodebuildSymbols.xcodebuildErrorPrefix) else {
+            return false
+        }
+        let message = error.message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard message.hasSuffix(":") else { return false }
+        pendingXcodebuildError = BuildError(file: error.file, line: error.line, message: message, column: error.column)
+        return true
+    }
+
+    /// Path D: an xcodebuild error is held. An indented or blank line that no parser claims adds
+    /// its text to the message. Any other line ends the explanation, and the error is delivered
+    /// before that line's own event. Returns nil when `feed` continues with the line.
+    private mutating func continueXcodebuildError(_ line: String) -> LineResult? {
+        guard let error = pendingXcodebuildError else { return nil }
+        pendingXcodebuildError = nil
+
+        let candidates = Self.relevantCandidates(in: line)
+        guard Self.indentationWidth(of: line) > 0 || Self.isBlank(line), !candidates.contains(.recordedIssue) else {
+            eventQueue.append(.error(error))
+            return nil
+        }
+
+        let queuedBefore = eventQueue.count
+        if let event = processLine(line, candidates: candidates) {
+            eventQueue.insert(.error(error), at: queuedBefore)
+            eventQueue.append(event)
+            return .consumed(eventQueue.removeFirst())
+        }
+
+        // An overlong line is never parsed, so its text is not read either.
+        let text = line.utf8.count > Self.maximumLineBytes ? "" : line.trimmingCharacters(in: .whitespacesAndNewlines)
+        pendingXcodebuildError =
+            text.isEmpty
+            ? error
+            : BuildError(file: error.file, line: error.line, message: error.message + " " + text, column: error.column)
+        didMergeCurrentLine = true
+        return .buffering
     }
 
     // Path B: holding a buffered recordedIssue line — flush it, possibly amending with comment.
@@ -342,7 +395,9 @@ public struct LineParser: Sendable {
             return buffered.map { .consumed($0) } ?? .ignored
         } else {
             // Current line is unrelated — enqueue its result, emit buffered now.
-            if let overflow = processLine(line) { eventQueue.append(overflow) }
+            if let overflow = processLine(line), !holdsXcodebuildError(overflow, line: line) {
+                eventQueue.append(overflow)
+            }
             if buffered == nil { droppedDeadBufferedLine = true }
             return buffered.map { .consumed($0) } ?? .ignored
         }
@@ -357,6 +412,7 @@ public struct LineParser: Sendable {
         }
 
         let event = processLine(line, candidates: candidates)
+        if let event, holdsXcodebuildError(event, line: line) { return .buffering }
         return event.map { .consumed($0) } ?? .ignored
     }
 
@@ -371,6 +427,10 @@ public struct LineParser: Sendable {
     public mutating func flush() -> [ParseEvent] {
         var result: [ParseEvent] = eventQueue
         eventQueue = []
+        if let error = pendingXcodebuildError {
+            result.append(.error(error))
+            pendingXcodebuildError = nil
+        }
         if let pending = pendingRecordedIssueLine {
             if let event = processLine(pending) { result.append(event) }
             pendingRecordedIssueLine = nil

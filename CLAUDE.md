@@ -469,6 +469,15 @@ explicitly:
   the last three non-blank lines it processed, each marked with whether a parser claimed it.
   Every line passes through `processLine` exactly once, in order, whichever feed path delivered it.
 - Look-ahead is `pendingRecordedIssueLine`, held until the next line arrives
+- **xcodebuild errors that continue**: an `xcodebuild: error:` that ends in `:` is held as
+  `pendingXcodebuildError` (`.buffering`).
+  Each indented or blank line after it that no parser claims adds its text to the message,
+  after a space, and returns `.buffering` with `didMergeCurrentLine`,
+  which extends the error's line range in `TrackingLineParser`.
+  Any other line ends the explanation: the error is delivered before that line's own event.
+  xcodebuild explains a destination it cannot match this way
+  (the specifier, the reason, and the compatible destinations),
+  and a package dependency it cannot resolve
 - Existing examples: look-back for `PhaseScriptExecution` context and for failed build commands,
   look-ahead for Swift Testing `#expect` comments
 - `failedTests` are deduplicated by normalized test name — duplicate names get merged, not appended

@@ -105,8 +105,13 @@ public struct TrackingLineParser: Sendable {
             return (nil, result)
 
         case .buffering:
-            // Line entered pendingRecordedIssueLine — exactly 1 future event guaranteed.
-            // pendingAfter == pendingBefore + 1 by definition; push one slot.
+            if didMerge, let last = pendingLineRanges.indices.last {
+                // The line explains a held xcodebuild error, the newest pending event.
+                pendingLineRanges[last] = pendingLineRanges[last].lowerBound ... currentLine
+                return (currentLine ... currentLine, result)
+            }
+            // Line entered pendingRecordedIssueLine, or is a held xcodebuild error — exactly
+            // 1 future event guaranteed. pendingAfter == pendingBefore + 1; push one slot.
             pendingLineRanges.append(currentLine ... currentLine)
             return (currentLine ... currentLine, result)
 
