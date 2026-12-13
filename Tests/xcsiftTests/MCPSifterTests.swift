@@ -55,6 +55,26 @@ enum MCPFixtures {
         ** BUILD FAILED **
         """
 
+    /// Swift 6.4 `swift build` output, piped: the compiler colours its diagnostics, which hides
+    /// `: error: ` and `: warning: ` from a search of the raw text.
+    static let colouredSwiftBuild = """
+        Building for debugging...
+        [Planning deferred tasks]
+        /p/Sources/Lib/W.swift:1:30: \u{1B}[1;33mwarning: \u{1B}[1;39minitialization of variable 'x' was never used\u{1B}[0;0m [#\u{1B}]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\u{1B}\\NoUsage\u{1B}]8;;\u{1B}\\]
+        \u{1B}[0;36m1 |\u{1B}[0;0m public func w() -> Int { var x = 1; return 2 }
+          \u{1B}[0;36m|\u{1B}[0;0m                              `- \u{1B}[1;33mwarning: \u{1B}[1;39minitialization of variable 'x' was never used\u{1B}[0;0m
+        \u{1B}[0;36m2 |\u{1B}[0;0m
+        error: SwiftCompile normal arm64 /p/Sources/Lib/Broken.swift failed with a nonzero exit code. Command line:     cd /p
+            builtin-SwiftPerFileCompile Broken.swift
+        /p/Sources/Lib/Broken.swift:1:38: \u{1B}[1;31merror: \u{1B}[1;39mcannot convert return expression of type 'String' to return type 'Int'\u{1B}[0;0m
+        \u{1B}[0;36m1 |\u{1B}[0;0m public func broken() -> Int { return \u{1B}[4;39m"x"\u{1B}[0;0m }
+          \u{1B}[0;36m|\u{1B}[0;0m                                      `- \u{1B}[1;31merror: \u{1B}[1;39mcannot convert return expression of type 'String' to return type 'Int'\u{1B}[0;0m
+        \u{1B}[0;36m2 |\u{1B}[0;0m
+        Failed frontend command:
+        /usr/bin/swift-frontend -frontend -c -primary-file /p/Sources/Lib/Broken.swift -color-diagnostics
+        error: Build failed
+        """
+
     static let cleanBuild = """
         note: Building targets in dependency order
         CompileSwiftSources normal arm64 (in target 'SampleKit' from project 'SampleKit')
@@ -340,6 +360,18 @@ final class BuildOutputSifterTests: XCTestCase {
         XCTAssertEqual(MCPFixtures.field("errors", of: replacement)?.arrayValue?.count, 1)
         XCTAssertFalse(replacement.contains("CompileSwiftSources"), "build noise must not survive sifting")
         XCTAssertTrue(outcome.additions.isEmpty, "a raw transcript carries no log path to preserve")
+    }
+
+    func testReplacesColouredBuildTranscript() throws {
+        let replacement = try XCTUnwrap(makeSifter().sift(text: MCPFixtures.colouredSwiftBuild).replacement)
+
+        let errors = try XCTUnwrap(MCPFixtures.field("errors", of: replacement)?.arrayValue)
+        XCTAssertTrue(
+            errors.contains {
+                $0["message"]?.stringValue == "cannot convert return expression of type 'String' to return type 'Int'"
+            }
+        )
+        XCTAssertFalse(replacement.contains("\u{1B}"))
     }
 
     func testRendersTOONWhenConfigured() throws {

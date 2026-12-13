@@ -413,8 +413,9 @@ struct BuildOutputSifter {
         var sawConclusiveMarker = false
         var corroboratingMarkers = 0
 
-        for line in TextLines.split(text) {
+        for rawLine in TextLines.split(text) {
             lineCount += 1
+            let line = TextLines.withoutEscapeSequences(rawLine)
 
             if isTerminalPhaseMarker(line) {
                 sawTerminalMarker = true

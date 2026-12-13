@@ -124,6 +124,7 @@ public struct StreamingOutputParser {
     /// Feeding after ``finish(coverage:)`` is a programmer error.
     public mutating func feed(_ line: String) {
         precondition(finishedResult == nil, "Cannot feed a finished StreamingOutputParser")
+        let line = LineParser.withoutEscapeSequences(line)
         if shouldDiscoverTestedTarget, testedTarget == nil,
             LineParser.contains(LineParser.xctestBundleNeedle, in: line)
         {
