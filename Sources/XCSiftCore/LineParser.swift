@@ -358,6 +358,11 @@ public struct LineParser: Sendable {
             let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
             if !text.isEmpty { error.message += " " + text }
         }
+        // The line is part of the error now, so it is not the context of a later failure.
+        // `processLine` keeps a blank or overlong line out of the look-back buffer.
+        if !Self.isBlank(line), line.utf8.count <= Self.maximumLineBytes, let last = lookBackBuffer.indices.last {
+            lookBackBuffer[last] = LookBackLine(text: lookBackBuffer[last].text, claimed: true)
+        }
         pendingXcodebuildError = error
         didMergeCurrentLine = true
         return .buffering
@@ -475,7 +480,8 @@ public struct LineParser: Sendable {
     /// A `Command PhaseScriptExecution failed` error, carrying the script's preceding output.
     private func withScriptContext(_ line: String) -> BuildError {
         var contextLines: [String] = []
-        for contextLine in lookBackBuffer {
+        // A line that another parser claimed is reported on its own, as in `failedCommand`.
+        for contextLine in lookBackBuffer where !contextLine.claimed {
             let trimmed = contextLine.text.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("Warning:") || trimmed.hasPrefix("Run script build phase") {
                 continue

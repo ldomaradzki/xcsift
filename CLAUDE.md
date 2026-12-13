@@ -507,6 +507,9 @@ explicitly:
     `failedCommandsSinceSuccessMarker` resets on every marker,
     and `StreamingOutputParser.finish` reports that many failed commands from the end.
   - `Command PhaseScriptExecution failed` is a plain `.error` and is always reported.
+    Its context is the unclaimed lines of the look-back buffer.
+    A line that joined a held xcodebuild error is claimed too,
+    so its text is not in two errors.
 
 ### Key Features
 - **Error/Warning Parsing**: Multiple regex patterns handle various Xcode error formats

@@ -134,6 +134,44 @@ final class XcodebuildErrorTests: XCTestCase {
 
     // MARK: - Line attribution
 
+    /// The script failure takes the lines before it as its context. The explanation is part of
+    /// the xcodebuild error already, and the error line is reported on its own.
+    func testScriptFailureDoesNotRepeatTheExplanation() {
+        let input = """
+            xcodebuild: error: Could not resolve package dependencies:
+              the package at '/p/missing' cannot be accessed
+            Command PhaseScriptExecution failed with a nonzero exit code
+            """
+
+        let result = OutputParser().parse(input: input)
+
+        XCTAssertEqual(
+            result.errors.map(\.message),
+            [
+                "Could not resolve package dependencies: the package at '/p/missing' cannot be accessed",
+                "Command PhaseScriptExecution failed with a nonzero exit code",
+            ]
+        )
+    }
+
+    /// An unclaimed line is still the context of a script failure.
+    func testScriptFailureKeepsTheOutputOfTheScript() {
+        let input = """
+            xcodebuild: error: Could not resolve package dependencies:
+              the package at '/p/missing' cannot be accessed
+            Run swiftlint
+            Linting failed for 3 files
+            Command PhaseScriptExecution failed with a nonzero exit code
+            """
+
+        let result = OutputParser().parse(input: input)
+
+        XCTAssertEqual(
+            result.errors.last?.message,
+            "Run swiftlint Linting failed for 3 files Command PhaseScriptExecution failed with a nonzero exit code"
+        )
+    }
+
     func testHeldErrorIsAttributedToItsLines() {
         var parser = TrackingLineParser()
         let lines = [
