@@ -1096,8 +1096,8 @@ final class ParsingTests: XCTestCase {
         XCTAssertTrue(result.flakyTests.isEmpty)
     }
 
-    /// Three suites declare `roundTrip()`: two pass, one fails quickly. The name is slow once, with
-    /// the longest duration, and it is still not a flaky test.
+    /// Four suites declare `roundTrip()`: three pass, one fails quickly. The name is slow once, with
+    /// the longest duration (not the first or the last), and it is still not a flaky test.
     func testSlowSwiftTestingFunctionNameSharedAcrossSuites() {
         let parser = OutputParser()
         let input = """
@@ -1105,11 +1105,13 @@ final class ParsingTests: XCTestCase {
             ◇ Test roundTrip() started.
             ◇ Test roundTrip() started.
             ◇ Test roundTrip() started.
+            ◇ Test roundTrip() started.
             ✔ Test roundTrip() passed after 0.300 seconds.
             ✔ Test roundTrip() passed after 1.200 seconds.
+            ✔ Test roundTrip() passed after 0.500 seconds.
             ✘ Test roundTrip() recorded an issue at T.swift:3:48: Expectation failed: 1 == 2
             ✘ Test roundTrip() failed after 0.001 seconds with 1 issue.
-            ✘ Test run with 3 tests in 3 suites failed after 1.501 seconds with 1 issue.
+            ✘ Test run with 4 tests in 4 suites failed after 2.001 seconds with 1 issue.
             """
 
         let result = parser.parse(input: input, slowThreshold: 1.0)
@@ -1117,7 +1119,7 @@ final class ParsingTests: XCTestCase {
         XCTAssertEqual(result.slowTests.map(\.test), ["roundTrip()"])
         XCTAssertEqual(result.slowTests.first?.duration, 1.2)
         XCTAssertTrue(result.flakyTests.isEmpty)
-        XCTAssertEqual(result.summary.passedTests, 2)
+        XCTAssertEqual(result.summary.passedTests, 3)
         XCTAssertEqual(result.summary.failedTests, 1)
     }
 
