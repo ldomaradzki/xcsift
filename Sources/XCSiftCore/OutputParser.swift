@@ -367,10 +367,15 @@ public struct StreamingOutputParser {
                 state.failedTests.remove(at: unnamed)
             }
 
+            // XCTest and Swift Testing write the issue first and the result line, with the duration,
+            // after it. So the duration usually arrives with the second event of the test. A test
+            // that fails more than once keeps its longest duration.
+            if let d = t.duration {
+                state.failedTestDurations[normalized] = max(state.failedTestDurations[normalized] ?? d, d)
+            }
             if !state.seenTestNames.contains(normalized) {
                 state.failedTests.append(t)
                 state.seenTestNames.insert(normalized)
-                if let d = t.duration { state.failedTestDurations[normalized] = d }
             } else {
                 // Merge: update with more info if available
                 if let index = state.failedTests.firstIndex(where: {
@@ -478,7 +483,11 @@ public struct StreamingOutputParser {
         var slow: [SlowTest] = []
         var seenNames: Set<String> = []
 
-        for (name, duration) in state.passedTestDurations where duration > threshold {
+        // A flaky test failed and passed. Its longest duration counts, so that the duration does
+        // not depend on the threshold.
+        for (name, passed) in state.passedTestDurations {
+            let duration = max(passed, state.failedTestDurations[name] ?? passed)
+            guard duration > threshold else { continue }
             slow.append(SlowTest(test: name, duration: duration))
             seenNames.insert(name)
         }

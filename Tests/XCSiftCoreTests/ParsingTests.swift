@@ -1109,6 +1109,70 @@ final class ParsingTests: XCTestCase {
         XCTAssertFalse(result.slowTests.contains { $0.test == "SampleTests.testFast" })
     }
 
+    /// `swift test` output (Swift 6.4) for three tests that fail after 0.7 s and one that fails at
+    /// once. Each framework writes the issue before the result line that has the duration.
+    func testSlowFailingTestsWithTheIssueBeforeTheDuration() {
+        let input = """
+            Test Case '-[LibTests.SlowXCTests testFastFail]' started.
+            /p/Tests/LibTests/SlowFailTests.swift:13: error: -[LibTests.SlowXCTests testFastFail] : XCTAssertTrue failed
+            Test Case '-[LibTests.SlowXCTests testFastFail]' failed (0.001 seconds).
+            Test Case '-[LibTests.SlowXCTests testSlowFail]' started.
+            /p/Tests/LibTests/SlowFailTests.swift:8: error: -[LibTests.SlowXCTests testSlowFail] : XCTAssertEqual failed: ("1") is not equal to ("2")
+            Test Case '-[LibTests.SlowXCTests testSlowFail]' failed (0.833 seconds).
+            ◇ Test run started.
+            ◇ Test "Slow fail named" started.
+            ◇ Test slowFailUnnamed() started.
+            ✘ Test "Slow fail named" recorded an issue at SlowFailTests.swift:14:5: Expectation failed: 1 == 2
+            ✘ Test slowFailUnnamed() recorded an issue at SlowFailTests.swift:19:5: Expectation failed: 1 == 2
+            ✘ Test "Slow fail named" failed after 0.737 seconds with 1 issue.
+            ✘ Test slowFailUnnamed() failed after 0.737 seconds with 1 issue.
+            ✘ Test run with 2 tests in 0 suites failed after 0.738 seconds with 2 issues.
+            """
+
+        let result = OutputParser().parse(input: input, slowThreshold: 0.5)
+
+        XCTAssertEqual(result.failedTests.count, 4)
+        XCTAssertEqual(
+            Dictionary(result.slowTests.map { ($0.test, $0.duration) }, uniquingKeysWith: max),
+            [
+                "LibTests.SlowXCTests testSlowFail": 0.833,
+                "Slow fail named": 0.737,
+                "slowFailUnnamed()": 0.737,
+            ]
+        )
+        XCTAssertEqual(result.summary.slowTests, 3)
+        XCTAssertTrue(result.flakyTests.isEmpty)
+    }
+
+    /// A retried test that fails twice is slow with its longest duration, not with its last one.
+    func testSlowFailingTestKeepsItsLongestDuration() {
+        for durations in [["1.5", "0.3"], ["0.3", "1.5"]] {
+            let input = durations.map { "Test Case 'SampleTests.testRetried' failed (\($0) seconds)." }
+                .joined(separator: "\n")
+
+            let result = OutputParser().parse(input: input, slowThreshold: 1.0)
+
+            XCTAssertEqual(result.slowTests.map(\.test), ["SampleTests.testRetried"], "\(durations)")
+            XCTAssertEqual(result.slowTests.first?.duration, 1.5, "\(durations)")
+        }
+    }
+
+    /// A flaky test failed in 5 s and passed in 1.2 s. A higher threshold gave a longer duration.
+    func testSlowFlakyTestHasTheSameDurationForEachThreshold() {
+        let input = """
+            /p/SampleTests.swift:3: error: -[SampleTests testFlaky] : XCTAssertTrue failed
+            Test Case '-[SampleTests testFlaky]' failed (5.000 seconds).
+            Test Case '-[SampleTests testFlaky]' passed (1.200 seconds).
+            """
+
+        for threshold in [1.0, 2.0] {
+            let result = OutputParser().parse(input: input, slowThreshold: threshold)
+
+            XCTAssertEqual(result.slowTests.map(\.duration), [5.0], "threshold \(threshold)")
+            XCTAssertEqual(result.flakyTests, ["SampleTests testFlaky"])
+        }
+    }
+
     // MARK: - Flaky Test Detection
 
     func testFlakyTestDetection() {
