@@ -572,6 +572,7 @@ explicitly:
     (`--xcbeautify` input still reports it as `.testPassed`).
     `LineParser.swiftTestingFunctionPassDurations` keeps its duration for slow-test detection;
     a name that two suites share keeps the longer duration
+  - Tests of equal duration are in name order, so the same input gives the same list in each run
   - Reports slow tests in both summary (count) and detailed list with `test` name and `duration` in seconds
 - **Flaky Test Detection**: Automatically detects tests that both pass and fail in the same run
   - No flag required - detection is automatic

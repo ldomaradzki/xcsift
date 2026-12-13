@@ -1137,6 +1137,21 @@ final class ParsingTests: XCTestCase {
         XCTAssertEqual(result.slowTests.first?.duration, 3.0)
     }
 
+    /// The durations are in dictionaries, which have no fixed order. Tests of equal duration must
+    /// still come in the same order in each run: by name.
+    func testSlowTestsOfEqualDurationAreSortedByName() {
+        let names = (0 ..< 10).map { "SampleTests.test\($0)" }
+        let input =
+            (names.reversed().map { "Test Case '\($0)' passed (0.5 seconds)." }
+            + ["Test Case 'SampleTests.testSlowest' passed (0.9 seconds)."])
+            .joined(separator: "\n")
+
+        for _ in 0 ..< 5 {
+            let result = OutputParser().parse(input: input, slowThreshold: 0.1)
+            XCTAssertEqual(result.slowTests.map(\.test), ["SampleTests.testSlowest"] + names)
+        }
+    }
+
     func testParseDurationFromSwiftTestingFailed() {
         let parser = OutputParser()
         let input = """

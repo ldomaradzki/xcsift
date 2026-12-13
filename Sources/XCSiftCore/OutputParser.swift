@@ -496,7 +496,9 @@ public struct StreamingOutputParser {
                 slow[index] = SlowTest(test: name, duration: duration)
             }
         }
-        return slow.sorted { $0.duration > $1.duration }
+        // A dictionary has no fixed order, so the name orders tests of equal duration. Without it, the
+        // same input gave a different order in each run.
+        return slow.sorted { $0.duration != $1.duration ? $0.duration > $1.duration : $0.test < $1.test }
     }
 
     private func detectFlakyTests() -> [String] {
