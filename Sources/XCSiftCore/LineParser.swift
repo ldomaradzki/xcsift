@@ -917,6 +917,11 @@ public struct LineParser: Sendable {
             return nil
         }
 
+        // One case of a parameterized Swift Testing test: it starts, and with `swift test --verbose`
+        // it also passes or fails, on a line of its own. The line of the whole test reports the
+        // result, so a case line is no event. Its arguments can read like a diagnostic.
+        if candidates.contains(.test), Self.isSwiftTestingCaseLine(line) { return nil }
+
         // Crash detection
         if candidates.contains(.test), let event = parseCrashLine(line) { return event }
 
@@ -1891,6 +1896,15 @@ public struct LineParser: Sendable {
     /// The leading glyph varies by platform and Xcode indents the line under the task that emitted
     /// it, so the shape of the line is matched rather than a prefix. Nothing before `Test "` may
     /// carry a letter, which keeps prose that quotes such a line from being read as one.
+    /// `◇ Test case passing 1 argument n → 1 (Swift.Int) to param(n:) started.`, with any glyph,
+    /// and `passed after …` or `failed after …` in place of `started.` The line has the shape of a
+    /// report: nothing before `Test ` carries a letter.
+    static func isSwiftTestingCaseLine(_ line: String) -> Bool {
+        guard let testRange = line.range(of: "Test ") else { return false }
+        return line[testRange.upperBound...].hasPrefix(XcodebuildSymbols.swiftTestingCasePrefix)
+            && !line[..<testRange.lowerBound].contains(where: { $0.isLetter })
+    }
+
     static func parseSwiftTestingReport(_ line: String) -> SwiftTestingReport? {
         guard let testRange = line.range(of: "Test ") else { return nil }
         guard !line[..<testRange.lowerBound].contains(where: { $0.isLetter }) else { return nil }

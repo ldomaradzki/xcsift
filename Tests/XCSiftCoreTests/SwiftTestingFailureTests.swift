@@ -226,6 +226,60 @@ final class SwiftTestingFailureTests: XCTestCase {
         XCTAssertEqual(result.summary.passedTests, 1)
     }
 
+    /// `swift test --verbose` (Swift 6.4) reports the result of each case on a line of its own.
+    /// A failed case was a failed test named `case passing 1 argument n → 1 (Swift.Int)`.
+    func testVerboseCaseResultsAreNotFailedTests() throws {
+        let input = """
+            ◇ Test param(n:) started.
+            ◇ Test case passing 1 argument n → 1 (Swift.Int) to param(n:) started.
+            ◇ Test case passing 1 argument n → 3 (Swift.Int) to param(n:) started.
+            ◇ Test case passing 1 argument n → 2 (Swift.Int) to param(n:) started.
+            ✔ Test case passing 1 argument n → 3 (Swift.Int) to param(n:) passed after 0.001 seconds.
+            ✘ Test param(n:) recorded an issue with 1 argument n → 2 at ParamTests.swift:23:5: Expectation failed: n == 3
+            ↳ n == 3: Swift.Bool → false
+            ↳   n: Swift.Int → 2
+            ↳   3: Swift.Int → 3
+            ✘ Test case passing 1 argument n → 2 (Swift.Int) to param(n:) failed after 0.001 seconds with 1 issue.
+            ✘ Test param(n:) recorded an issue with 1 argument n → 1 at ParamTests.swift:23:5: Expectation failed: n == 3
+            ↳ n == 3: Swift.Bool → false
+            ↳   n: Swift.Int → 1
+            ↳   3: Swift.Int → 3
+            ✘ Test case passing 1 argument n → 1 (Swift.Int) to param(n:) failed after 0.707 seconds with 1 issue.
+            ✘ Test param(n:) with 3 test cases failed after 0.707 seconds with 2 issues.
+            ✘ Test run with 1 test in 0 suites failed after 0.708 seconds with 2 issues.
+            """
+
+        let result = OutputParser().parse(input: input, slowThreshold: 0.5)
+
+        XCTAssertEqual(result.failedTests.map(\.test), ["param(n:)"])
+        XCTAssertEqual(result.summary.failedTests, 1)
+        XCTAssertEqual(result.summary.passedTests, 0)
+        let failure = try XCTUnwrap(result.failedTests.first)
+        XCTAssertEqual(failure.message, "Expectation failed: n == 3 [arguments: n → 2; n → 1]")
+        XCTAssertEqual(failure.duration, 0.707)
+        XCTAssertFalse(result.slowTests.contains { $0.test.hasPrefix("case ") })
+    }
+
+    /// An argument that reads like a diagnostic is no error or warning on a case line. The run is
+    /// real: `@Test(arguments: ["main.swift:1:1: error: boom", "ok"]) func diag(line:)`.
+    func testCaseArgumentThatReadsLikeADiagnosticIsNoError() {
+        let input = """
+            ◇ Test diag(line:) started.
+            ◇ Test case passing 1 argument line → "main.swift:1:1: error: boom" (Swift.String) to diag(line:) started.
+            ◇ Test case passing 1 argument line → "a.swift:1:1: warning: w" (Swift.String) to diag(line:) started.
+            ✔ Test case passing 1 argument line → "a.swift:1:1: warning: w" (Swift.String) to diag(line:) passed after 0.001 seconds.
+            ✘ Test diag(line:) recorded an issue with 1 argument line → "main.swift:1:1: error: boom" at EdgeTests.swift:33:5: Expectation failed: line == "ok"
+            ✘ Test case passing 1 argument line → "main.swift:1:1: error: boom" (Swift.String) to diag(line:) failed after 0.001 seconds with 1 issue.
+            ✘ Test diag(line:) with 2 test cases failed after 0.001 seconds with 1 issue.
+            """
+
+        let result = OutputParser().parse(input: input, printWarnings: true)
+
+        XCTAssertEqual(result.failedTests.map(\.test), ["diag(line:)"])
+        XCTAssertEqual(result.summary.errors, 0)
+        XCTAssertEqual(result.summary.warnings, 0)
+    }
+
     func testKnownParameterizedIssueIsNotAFailure() {
         let input = """
             ✔ Test validatesFixture(_:) recorded a known issue with 1 argument fixture → "invalid" at Fixtures.swift:12:5: Expectation failed
