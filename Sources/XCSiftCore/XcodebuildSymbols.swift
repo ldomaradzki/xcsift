@@ -99,6 +99,9 @@ enum XcodebuildSymbols {
     static let commandFailedSuffix = " failed with a nonzero exit code"
     // `xcodebuild test` restates the failures that stopped it, indented, under this heading.
     static let testingFailedHeader = "Testing failed:"
+    // An error of xcodebuild itself. One that ends in `:` continues on the indented lines after it
+    // (`Unable to find a device matching the provided destination specifier:`).
+    static let xcodebuildErrorPrefix = "xcodebuild: error: "
 
     // File extensions
     static let swiftFilePattern = ".swift:"

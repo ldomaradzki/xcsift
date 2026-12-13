@@ -381,7 +381,9 @@ The codebase follows a modular architecture:
    response does not; the whole result is then appended. That is what makes the proxy useful against
    Xcode's server — `BuildProject` returned structured errors but never warnings, as observed on
    Xcode 27 — and what keeps a failing build from being restated twice. Case and target attribution
-   (`… (in target 'A' …)`) are normalised before comparing. A response enumerating per-test results
+   (`… (in target 'A' …)`) are normalised before comparing,
+   and so is whitespace: xcsift joins the explanation of an `xcodebuild: error:` into one line.
+   A response enumerating per-test results
    is left alone: the server that ran the tests counts more accurately than an Xcode console
    transcript can be aggregated (known gap, see `Sources/xcsift/xcsift.docc/MCPProxy.md` → Limits).
 
@@ -477,6 +479,16 @@ explicitly:
   the last three non-blank lines it processed, each marked with whether a parser claimed it.
   Every line passes through `processLine` exactly once, in order, whichever feed path delivered it.
 - Look-ahead is `pendingRecordedIssueLine`, held until the next line arrives
+- **xcodebuild errors that continue**: an `xcodebuild: error:` that ends in `:` is held as
+  `pendingXcodebuildError` (`.buffering`).
+  Each indented or blank line after it that no parser claims adds its text to the message,
+  after a space, and returns `.buffering` with `didMergeCurrentLine`,
+  which extends the error's line range in `TrackingLineParser`.
+  The message stops when it reaches `LineParser.maximumLineBytes`.
+  Any other line ends the explanation: the error is delivered before that line's own event.
+  xcodebuild explains a destination it cannot match this way
+  (the specifier, the reason, and the compatible destinations),
+  and a package dependency it cannot resolve
 - Existing examples: look-back for `PhaseScriptExecution` context and for failed build commands,
   look-ahead for Swift Testing `#expect` comments
 - `failedTests` are deduplicated by normalized test name — duplicate names get merged, not appended
@@ -503,6 +515,9 @@ explicitly:
     `failedCommandsSinceSuccessMarker` resets on every marker,
     and `StreamingOutputParser.finish` reports that many failed commands from the end.
   - `Command PhaseScriptExecution failed` is a plain `.error` and is always reported.
+    Its context is the unclaimed lines of the look-back buffer.
+    A line that joined a held xcodebuild error is claimed too,
+    so its text is not in two errors.
 
 ### Key Features
 - **Error/Warning Parsing**: Multiple regex patterns handle various Xcode error formats

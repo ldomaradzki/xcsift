@@ -538,6 +538,35 @@ final class BuildOutputSifterTests: XCTestCase {
         XCTAssertFalse(makeSifter(fileSystem: fileSystem).sift(text: summary).changesContent)
     }
 
+    /// xcsift joins the lines that explain an `xcodebuild: error:` with spaces. A server that quotes
+    /// the error keeps its newlines and indentation, and it still says the same error.
+    func testDoesNotAppendAMultiLineErrorTheSummaryQuotes() {
+        let fileSystem = MCPFixtures.fileSystem()
+        fileSystem.fileContents["/tmp/logs/build.log"] = """
+            Resolve Package Graph
+
+            xcodebuild: error: Could not resolve package dependencies:
+              the package at '/p/missing' cannot be accessed (/p/missing doesn't exist in file system)
+            ** BUILD FAILED **
+            """
+
+        let summary = """
+
+            🔨 Build
+
+            Errors (1):
+
+              ✗ Could not resolve package dependencies:
+            \t\tthe package at '/p/missing' cannot be accessed (/p/missing doesn't exist in file system)
+
+            ❌ Build failed. (⏱️ 3.4s)
+              └ Files:
+                 └── /tmp/logs/build.log — Build Logs
+            """
+
+        XCTAssertFalse(makeSifter(fileSystem: fileSystem).sift(text: summary).changesContent)
+    }
+
     private static let codeSignFailure = """
         CodeSign /p/App.app (in target 'App' from project 'App')
             cd /src/App
@@ -743,18 +772,18 @@ final class BuildOutputSifterTests: XCTestCase {
 
     /// `String.split(separator: "\n")` never matches CRLF, because Swift reads `\r\n` as one
     /// `Character`. A log written that way parsed as a single line — that is, as nothing.
+    /// The log has a warning that the summary does not say, so the parsed log is appended.
     func testParsesALogWithCRLFLineEndings() throws {
         let fileSystem = MCPFixtures.fileSystem()
         fileSystem.fileContents["/tmp/logs/build.log"] =
-            MCPFixtures.failingBuild.replacingOccurrences(of: "\n", with: "\r\n")
+            (MCPFixtures.failingBuild + "\n" + MCPFixtures.warningBuild).replacingOccurrences(of: "\n", with: "\r\n")
 
-        let outcome = makeSifter(fileSystem: fileSystem)
+        let outcome = makeSifter(config: MCPFixtures.resolvedConfig(warnings: true), fileSystem: fileSystem)
             .sift(text: MCPFixtures.summary(referencing: "/tmp/logs/build.log"))
 
-        XCTAssertEqual(
-            MCPFixtures.field("summary", of: try XCTUnwrap(outcome.additions.first))?["errors"]?.intValue,
-            1
-        )
+        let summary = MCPFixtures.field("summary", of: try XCTUnwrap(outcome.additions.first))
+        XCTAssertEqual(summary?["errors"]?.intValue, 1)
+        XCTAssertEqual(summary?["warnings"]?.intValue, 1)
     }
 
     func testReplacesARawTranscriptWithCRLFLineEndings() throws {

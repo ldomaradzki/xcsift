@@ -342,6 +342,7 @@ struct BuildOutputSifter {
     /// This is a gate, not a filter: when it opens, the whole sifted result is appended, so a
     /// response missing one warning gets the complete result, known errors included.
     private func adds(_ result: BuildResult, beyond text: String, json: JSONValue?) -> Bool {
+        let text = Self.collapsingWhitespace(text)
         if settings.parse.buildInfo, result.buildInfo != nil { return true }
         if result.warnings.contains(where: { !alreadySaid($0.message, in: text) }) { return true }
         if result.errors.contains(where: { !alreadySaid($0.message, in: text) }) { return true }
@@ -373,16 +374,25 @@ struct BuildOutputSifter {
         return false
     }
 
-    /// Whether the server's own text already carries this diagnostic.
+    /// Whether the server's own text, with its whitespace collapsed, already carries this
+    /// diagnostic.
     ///
     /// Two differences are normalised away, both observed against Xcode's server: it capitalises
     /// the compiler's message (`Cannot convert …` against the log's `cannot convert …`), and xcsift
     /// attributes a diagnostic to its target (`… (in target 'A' from project 'B')`) where the
-    /// server states the bare message.
+    /// server states the bare message. The whitespace is a third: xcsift joins the lines that
+    /// explain an `xcodebuild: error:` with spaces, and a server that quotes the error keeps its
+    /// newlines and tabs.
     private func alreadySaid(_ message: String, in text: String) -> Bool {
+        let message = Self.collapsingWhitespace(message)
         if mentions(message, in: text) { return true }
         guard let attribution = message.range(of: " (in target '") else { return false }
         return mentions(String(message[..<attribution.lowerBound]), in: text)
+    }
+
+    /// Each run of whitespace, newlines included, as one space.
+    private static func collapsingWhitespace(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
     private func mentions(_ word: String, in text: String) -> Bool {

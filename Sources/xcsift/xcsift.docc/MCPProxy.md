@@ -146,7 +146,11 @@ least one diagnostic the response does not, so a response that already says ever
 alone — but a response missing one warning receives the whole result, known errors included. Two
 differences are normalised before that comparison, both observed against Xcode's server: it
 capitalises the compiler's message, and xcsift attributes a diagnostic to its target
-(`… (in target 'A' from project 'B')`). A response that enumerates per-test results *in JSON* is
+(`… (in target 'A' from project 'B')`).
+The whitespace is normalised too:
+xcsift joins the lines that explain an `xcodebuild: error:` into one message,
+and a response that quotes the error keeps its line breaks.
+A response that enumerates per-test results *in JSON* is
 left alone entirely (see **Limits**).
 
 Use `--on-summary` to change that:
