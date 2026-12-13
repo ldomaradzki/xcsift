@@ -33,8 +33,10 @@ public struct TrackingLineParser: Sendable {
     /// An entry is pushed for each net-new event the current `feed` call contributes to the
     /// inner buffer. An entry is popped for every `.consumed` result from `feed`, and for each
     /// event returned by `flush`. When the current line's text is merged into an already-buffered
-    /// event (rather than merely triggering delivery of one), the front entry's upper bound is
-    /// extended to the current line instead of pushing a new entry.
+    /// event (rather than merely triggering delivery of one), the upper bound of that event's entry
+    /// is extended to the current line instead of pushing a new entry. That entry is the front one
+    /// for a comment line that a recorded issue takes, and the last one for a line that joins a
+    /// held xcodebuild error.
     private var pendingLineRanges: [ClosedRange<Int>] = []
 
     // MARK: - Init

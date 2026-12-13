@@ -355,7 +355,7 @@ public struct BuildSummary: Codable, Sendable {
 public struct BuildError: Codable, Sendable {
     public let file: String?
     public let line: Int?
-    public let message: String
+    public internal(set) var message: String
 
     // Internal only - used for GitHub Actions format, not encoded to JSON/TOON
     public var column: Int? = nil

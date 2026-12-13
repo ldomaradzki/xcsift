@@ -41,6 +41,21 @@ final class XcodebuildErrorTests: XCTestCase {
         )
     }
 
+    /// The message stops when it reaches the limit of one line. Then a long explanation costs
+    /// no more memory, and each line of it costs constant time.
+    func testLongExplanationStopsAtTheLineLimit() throws {
+        let explanation = Array(repeating: "\tline of the explanation", count: 20_000)
+        let input = (["xcodebuild: error: Could not resolve package dependencies:"] + explanation)
+            .joined(separator: "\n")
+
+        let result = OutputParser().parse(input: input)
+
+        XCTAssertEqual(result.errors.count, 1)
+        let message = try XCTUnwrap(result.errors.first?.message)
+        XCTAssertTrue(message.hasPrefix("Could not resolve package dependencies: line of the explanation line"))
+        XCTAssertLessThan(message.utf8.count, LineParser.maximumLineBytes + 64)
+    }
+
     /// Xcode 27.1 output for a package whose local dependency does not exist.
     func testPackageResolutionErrorKeepsItsReason() {
         let input = """

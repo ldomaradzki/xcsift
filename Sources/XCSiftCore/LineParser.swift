@@ -155,7 +155,8 @@ public struct LineParser: Sendable {
 
     /// An `xcodebuild: error:` that ends in `:`, held while the indented lines after it arrive.
     /// xcodebuild explains the error there: the destination it could not match, the reason, and
-    /// the destinations that the scheme can use. Each line joins the message after a space.
+    /// the destinations that the scheme can use. Each line joins the message after a space,
+    /// until the message reaches ``maximumLineBytes``.
     private var pendingXcodebuildError: BuildError?
 
     /// A processed line kept for look-back. `claimed` says a parser produced an event for it, so it
@@ -293,7 +294,8 @@ public struct LineParser: Sendable {
     ///
     /// - Parameter line: A single line of raw build output (no trailing newline required).
     /// - Returns: `.consumed(event)` when a ``ParseEvent`` was produced, `.buffering` when
-    ///   the line was held for look-ahead, or `.ignored` when no pattern matched.
+    ///   the line was held for look-ahead or joined a held event, or `.ignored` when no pattern
+    ///   matched.
     public mutating func feed(_ line: String) -> LineResult {
         didMergeCurrentLine = false
         droppedDeadBufferedLine = false
@@ -334,8 +336,8 @@ public struct LineParser: Sendable {
     /// its text to the message. Any other line ends the explanation, and the error is delivered
     /// before that line's own event. Returns nil when `feed` continues with the line.
     private mutating func continueXcodebuildError(_ line: String) -> LineResult? {
-        guard let error = pendingXcodebuildError else { return nil }
-        pendingXcodebuildError = nil
+        guard var error = pendingXcodebuildError else { return nil }
+        pendingXcodebuildError = nil  // so the message below is appended in place
 
         let candidates = Self.relevantCandidates(in: line)
         guard Self.indentationWidth(of: line) > 0 || Self.isBlank(line), !candidates.contains(.recordedIssue) else {
@@ -350,12 +352,13 @@ public struct LineParser: Sendable {
             return .consumed(eventQueue.removeFirst())
         }
 
-        // An overlong line is never parsed, so its text is not read either.
-        let text = line.utf8.count > Self.maximumLineBytes ? "" : line.trimmingCharacters(in: .whitespacesAndNewlines)
-        pendingXcodebuildError =
-            text.isEmpty
-            ? error
-            : BuildError(file: error.file, line: error.line, message: error.message + " " + text, column: error.column)
+        // The message stops when it reaches the limit of one line. An overlong line is never
+        // parsed, so its text is not read either.
+        if error.message.utf8.count < Self.maximumLineBytes, line.utf8.count <= Self.maximumLineBytes {
+            let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { error.message += " " + text }
+        }
+        pendingXcodebuildError = error
         didMergeCurrentLine = true
         return .buffering
     }

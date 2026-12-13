@@ -381,7 +381,9 @@ The codebase follows a modular architecture:
    response does not; the whole result is then appended. That is what makes the proxy useful against
    Xcode's server — `BuildProject` returned structured errors but never warnings, as observed on
    Xcode 27 — and what keeps a failing build from being restated twice. Case and target attribution
-   (`… (in target 'A' …)`) are normalised before comparing. A response enumerating per-test results
+   (`… (in target 'A' …)`) are normalised before comparing,
+   and so is whitespace: xcsift joins the explanation of an `xcodebuild: error:` into one line.
+   A response enumerating per-test results
    is left alone: the server that ran the tests counts more accurately than an Xcode console
    transcript can be aggregated (known gap, see `Sources/xcsift/xcsift.docc/MCPProxy.md` → Limits).
 
@@ -474,6 +476,7 @@ explicitly:
   Each indented or blank line after it that no parser claims adds its text to the message,
   after a space, and returns `.buffering` with `didMergeCurrentLine`,
   which extends the error's line range in `TrackingLineParser`.
+  The message stops when it reaches `LineParser.maximumLineBytes`.
   Any other line ends the explanation: the error is delivered before that line's own event.
   xcodebuild explains a destination it cannot match this way
   (the specifier, the reason, and the compatible destinations),
