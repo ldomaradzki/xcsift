@@ -447,6 +447,12 @@ explicitly:
   `with N test cases`, because each case of a parameterised test counts as a test. The glyph is the
   heavy check U+2714, not U+2713, and the line is indented under the task that emitted it — the
   shape of the line is matched, not a prefix.
+  `swift test --verbose` also reports the result of each case on a line of its own
+  (`✘ Test case passing 1 argument n → 1 (Swift.Int) to param(n:) failed after 0.707 seconds …`).
+  `classifyLine` skips every case line (`isSwiftTestingCaseLine`) before the failed-test,
+  error and warning parsers:
+  the line of the whole test reports the result, so a case is not a test of its own,
+  and an argument can read like a diagnostic (`line → "main.swift:1:1: error: boom"`).
 - **The transcript is lossy, and says so.** That same run printed `started` for 34 Swift Testing
   tests and an outcome for 29. `summary.unreported_tests` carries the difference, so a total that
   falls short of Xcode's own is explainable rather than silent. A run summary, where the log has
