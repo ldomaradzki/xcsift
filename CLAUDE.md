@@ -597,6 +597,14 @@ explicitly:
     a name that two suites share keeps the longer duration
   - Tests of equal duration are in name order, so the same input gives the same list in each run
   - Reports slow tests in both summary (count) and detailed list with `test` name and `duration` in seconds
+  - A failing test is slow too.
+    XCTest and Swift Testing write the issue before the result line that has the duration,
+    so `handleEvent` records the duration of every `.testFailed` event,
+    also of one that merges into an earlier failure of the same test.
+    A test that fails more than once keeps its longest duration.
+    A flaky test is slow with the longer of its passed and failed durations,
+    so its duration does not depend on the threshold.
+    `failed_tests` keeps the duration of the last failure, so the two can differ
 - **Flaky Test Detection**: Automatically detects tests that both pass and fail in the same run
   - No flag required - detection is automatic
   - Useful for identifying unstable tests in retry scenarios
