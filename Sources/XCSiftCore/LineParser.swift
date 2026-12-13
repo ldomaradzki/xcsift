@@ -282,9 +282,11 @@ public struct LineParser: Sendable {
     /// final line to retrieve any events still in the buffer.
     ///
     /// - Parameter line: A single line of raw build output (no trailing newline required).
+    ///   Terminal escape sequences, such as colour codes, are removed before the line is parsed.
     /// - Returns: `.consumed(event)` when a ``ParseEvent`` was produced, `.buffering` when
     ///   the line was held for look-ahead, or `.ignored` when no pattern matched.
     public mutating func feed(_ line: String) -> LineResult {
+        let line = TextLines.withoutEscapeSequences(line)
         didMergeCurrentLine = false
         droppedDeadBufferedLine = false
         if !eventQueue.isEmpty {

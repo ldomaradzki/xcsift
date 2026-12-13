@@ -143,26 +143,8 @@ enum BuildLogReference {
         var result = ""
         result.reserveCapacity(line.count)
 
-        var iterator = line.unicodeScalars.makeIterator()
-        var pending = iterator.next()
-
-        while let scalar = pending {
-            if scalar == "\u{1B}" {
-                // Skip a CSI escape sequence: ESC [ params… final-byte. OSC sequences are not
-                // stripped; no observed server emits them in a file tree.
-                var next = iterator.next()
-                if next == "[" {
-                    while let parameter = iterator.next() {
-                        if parameter.value >= 0x40, parameter.value <= 0x7E { break }
-                    }
-                    next = iterator.next()
-                }
-                pending = next
-                continue
-            }
-
+        for scalar in TextLines.withoutEscapeSequences(line).unicodeScalars {
             result.unicodeScalars.append(treeGlyphs.contains(scalar) ? " " : scalar)
-            pending = iterator.next()
         }
 
         // Newlines are trimmed along with the spaces: a CRLF line arrives with its `\r` attached,
