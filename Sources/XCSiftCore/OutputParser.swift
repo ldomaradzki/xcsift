@@ -488,9 +488,12 @@ public struct StreamingOutputParser {
             }
         }
         // Swift Testing tests without a display name: their passes are kept out of the events above.
+        // Another suite can report a failure under the same name, so the longer duration wins.
         for (name, duration) in lineParser.swiftTestingFunctionPassDurations where duration > threshold {
             if seenNames.insert(name).inserted {
                 slow.append(SlowTest(test: name, duration: duration))
+            } else if let index = slow.firstIndex(where: { $0.test == name }), duration > slow[index].duration {
+                slow[index] = SlowTest(test: name, duration: duration)
             }
         }
         return slow.sorted { $0.duration > $1.duration }

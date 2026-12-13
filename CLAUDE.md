@@ -567,8 +567,9 @@ explicitly:
   - Parses test duration from both XCTest and Swift Testing output formats
   - A Swift Testing test without a display name passes under its function name (`roundTrip()`),
     which every suite that declares the function shares.
-    That pass is not a `.testPassed` event,
-    so flaky-test detection does not match it to another suite's failure.
+    In Swift Testing's own output, that pass is not a `.testPassed` event,
+    so flaky-test detection does not match it to another suite's failure
+    (`--xcbeautify` input still reports it as `.testPassed`).
     `LineParser.swiftTestingFunctionPassDurations` keeps its duration for slow-test detection;
     a name that two suites share keeps the longer duration
   - Reports slow tests in both summary (count) and detailed list with `test` name and `duration` in seconds

@@ -1089,23 +1089,24 @@ final class ParsingTests: XCTestCase {
         XCTAssertEqual(result.summary.slowTests, 3)
         // Two tests share a duration, so their order is not part of the result.
         XCTAssertEqual(
-            Dictionary(uniqueKeysWithValues: result.slowTests.map { ($0.test, $0.duration) }),
+            Dictionary(result.slowTests.map { ($0.test, $0.duration) }, uniquingKeysWith: { first, _ in first }),
             ["slowParameterized(value:)": 2.0, "Slow named": 1.5, "slowUnnamed()": 1.5]
         )
         XCTAssertEqual(result.slowTests.first?.test, "slowParameterized(value:)")
         XCTAssertTrue(result.flakyTests.isEmpty)
     }
 
-    /// Two suites declare `roundTrip()`: one passes slowly, one fails quickly. The name is slow once,
-    /// with the longer duration, and it is still not a flaky test.
+    /// Three suites declare `roundTrip()`: two pass, one fails quickly. The name is slow once, with
+    /// the longest duration, and it is still not a flaky test.
     func testSlowSwiftTestingFunctionNameSharedAcrossSuites() {
         let parser = OutputParser()
         let input = """
             ◇ Test run started.
             ◇ Test roundTrip() started.
             ◇ Test roundTrip() started.
-            ✔ Test roundTrip() passed after 1.200 seconds.
+            ◇ Test roundTrip() started.
             ✔ Test roundTrip() passed after 0.300 seconds.
+            ✔ Test roundTrip() passed after 1.200 seconds.
             ✘ Test roundTrip() recorded an issue at T.swift:3:48: Expectation failed: 1 == 2
             ✘ Test roundTrip() failed after 0.001 seconds with 1 issue.
             ✘ Test run with 3 tests in 3 suites failed after 1.501 seconds with 1 issue.
@@ -1118,6 +1119,20 @@ final class ParsingTests: XCTestCase {
         XCTAssertTrue(result.flakyTests.isEmpty)
         XCTAssertEqual(result.summary.passedTests, 2)
         XCTAssertEqual(result.summary.failedTests, 1)
+    }
+
+    /// A failure under the same name, reported first, does not hide a longer pass.
+    func testSlowSwiftTestingFunctionNameKeepsTheLongerDurationOverAFailure() {
+        let parser = OutputParser()
+        let input = """
+            ✘ Test roundTrip() failed after 1.500 seconds with 1 issue.
+            ✔ Test roundTrip() passed after 3.000 seconds.
+            """
+
+        let result = parser.parse(input: input, slowThreshold: 1.0)
+
+        XCTAssertEqual(result.slowTests.map(\.test), ["roundTrip()"])
+        XCTAssertEqual(result.slowTests.first?.duration, 3.0)
     }
 
     func testParseDurationFromSwiftTestingFailed() {
