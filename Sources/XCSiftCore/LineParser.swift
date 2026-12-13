@@ -543,6 +543,18 @@ public struct LineParser: Sendable {
         line.utf8.prefix(while: isIndentationByte).count
     }
 
+    /// A line of CRLF input arrives with its `\r`. The parsers read the line without it, so that
+    /// no message ends in `\r` and every check for the end of a line works. The `\r` is not part
+    /// of a marker, so the candidates of the line do not change. A program that writes `\r\n`
+    /// through a terminal gives `\r\r\n`, so every trailing `\r` goes.
+    static func withoutCarriageReturns(_ line: String) -> String {
+        guard line.utf8.last == UInt8(ascii: "\r") else { return line }
+        var text = Substring(line)
+        // `dropLast(1)` takes constant time. `dropLast()` counts every character of the line.
+        while text.utf8.last == UInt8(ascii: "\r") { text = text.dropLast(1) }
+        return String(text)
+    }
+
     private static func isBlank(_ line: String) -> Bool {
         line.utf8.allSatisfy(isWhitespaceByte)
     }
@@ -691,6 +703,7 @@ public struct LineParser: Sendable {
         _ line: String,
         candidates preclassifiedCandidates: LineCandidates? = nil
     ) -> ParseEvent? {
+        let line = Self.withoutCarriageReturns(line)
         let candidates = preclassifiedCandidates ?? Self.relevantCandidates(in: line)
         trackTestingFailedSummary(line)
 

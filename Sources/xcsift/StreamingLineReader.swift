@@ -119,7 +119,7 @@ struct StreamingLineReader {
         return baseAddress.distance(to: UnsafeRawPointer(match))
     }
 
-    private mutating func emitCompleteSegment<Bytes: Collection>(
+    private mutating func emitCompleteSegment<Bytes: BidirectionalCollection>(
         _ bytes: Bytes,
         to onLine: (String) throws -> Void
     ) throws where Bytes.Element == UInt8 {
@@ -136,7 +136,20 @@ struct StreamingLineReader {
         }
 
         maximumBufferedBytes = max(maximumBufferedBytes, bytes.count)
-        try emitDecodedLine(String(decoding: bytes, as: UTF8.self), to: onLine)
+        try emitDecodedLine(String(decoding: Self.withoutCarriageReturns(bytes), as: UTF8.self), to: onLine)
+    }
+
+    /// The bytes of a line without the `\r` of CRLF input, as `readLine()` gives it. A program that
+    /// writes `\r\n` through a terminal gives `\r\r\n`, so every trailing `\r` goes. The parser
+    /// removes it too, but here the line is decoded without it and is not copied again.
+    private static func withoutCarriageReturns<Bytes: BidirectionalCollection>(
+        _ bytes: Bytes
+    ) -> Bytes.SubSequence where Bytes.Element == UInt8 {
+        var end = bytes.endIndex
+        while end > bytes.startIndex, bytes[bytes.index(before: end)] == 0x0D {
+            end = bytes.index(before: end)
+        }
+        return bytes[..<end]
     }
 
     private mutating func append<Bytes: Collection>(_ bytes: Bytes) where Bytes.Element == UInt8 {
@@ -162,7 +175,7 @@ struct StreamingLineReader {
             return
         }
 
-        let line = String(decoding: pendingBytes, as: UTF8.self)
+        let line = String(decoding: Self.withoutCarriageReturns(pendingBytes), as: UTF8.self)
         pendingBytes.removeAll(keepingCapacity: true)
         try emitDecodedLine(line, to: onLine)
     }

@@ -408,6 +408,21 @@ final class BuildOutputSifterTests: XCTestCase {
         XCTAssertFalse(outcome.changesContent)
     }
 
+    /// The parsed message kept the `\r` of a CRLF log, so it did not match the summary,
+    /// and the proxy appended the log.
+    func testDoesNotRepeatWhatTheSummaryAlreadySaysForACRLFLog() {
+        let fileSystem = MCPFixtures.fileSystem()
+        fileSystem.fileContents["/tmp/logs/build.log"] = MCPFixtures.failingBuild.replacingOccurrences(
+            of: "\n",
+            with: "\r\n"
+        )
+
+        let outcome = makeSifter(fileSystem: fileSystem)
+            .sift(text: MCPFixtures.summary(referencing: "/tmp/logs/build.log"))
+
+        XCTAssertFalse(outcome.changesContent)
+    }
+
     func testAppendsDiagnosticsTheSummaryOmits() throws {
         let fileSystem = MCPFixtures.fileSystem()
         fileSystem.fileContents["/tmp/logs/build.log"] = MCPFixtures.failingBuild + "\n" + MCPFixtures.warningBuild
@@ -711,18 +726,18 @@ final class BuildOutputSifterTests: XCTestCase {
 
     /// `String.split(separator: "\n")` never matches CRLF, because Swift reads `\r\n` as one
     /// `Character`. A log written that way parsed as a single line — that is, as nothing.
+    /// The log has a warning that the summary does not say, so the parsed log is appended.
     func testParsesALogWithCRLFLineEndings() throws {
         let fileSystem = MCPFixtures.fileSystem()
         fileSystem.fileContents["/tmp/logs/build.log"] =
-            MCPFixtures.failingBuild.replacingOccurrences(of: "\n", with: "\r\n")
+            (MCPFixtures.failingBuild + "\n" + MCPFixtures.warningBuild).replacingOccurrences(of: "\n", with: "\r\n")
 
-        let outcome = makeSifter(fileSystem: fileSystem)
+        let outcome = makeSifter(config: MCPFixtures.resolvedConfig(warnings: true), fileSystem: fileSystem)
             .sift(text: MCPFixtures.summary(referencing: "/tmp/logs/build.log"))
 
-        XCTAssertEqual(
-            MCPFixtures.field("summary", of: try XCTUnwrap(outcome.additions.first))?["errors"]?.intValue,
-            1
-        )
+        let summary = MCPFixtures.field("summary", of: try XCTUnwrap(outcome.additions.first))
+        XCTAssertEqual(summary?["errors"]?.intValue, 1)
+        XCTAssertEqual(summary?["warnings"]?.intValue, 1)
     }
 
     func testReplacesARawTranscriptWithCRLFLineEndings() throws {

@@ -121,9 +121,9 @@ final class StreamingLineReaderTests: XCTestCase {
         XCTAssertEqual(lines, ["", "", "last line"])
     }
 
-    func testPreservesCarriageReturnsFromCRLFInput() throws {
+    func testDropsCarriageReturnsFromCRLFInput() throws {
         var source = ChunkSource(
-            chunks: [Data("first\r\nsecond\r\n".utf8)],
+            chunks: [Data("first\r\nsecond\r\r\nmiddle\rkept\r\nlast\r".utf8)],
             log: EventLog()
         )
         var reader = StreamingLineReader()
@@ -131,7 +131,21 @@ final class StreamingLineReaderTests: XCTestCase {
 
         _ = try reader.consume(from: &source) { lines.append($0) }
 
-        XCTAssertEqual(lines, ["first\r", "second\r", ""])
+        XCTAssertEqual(lines, ["first", "second", "middle\rkept", "last"])
+    }
+
+    /// The `\r` ends one chunk and the `\n` starts the next, so the line is held as pending bytes.
+    func testDropsACarriageReturnAtTheEndOfAChunk() throws {
+        var source = ChunkSource(
+            chunks: [Data("first\r".utf8), Data("\nsecond\r\n".utf8)],
+            log: EventLog()
+        )
+        var reader = StreamingLineReader()
+        var lines: [String] = []
+
+        _ = try reader.consume(from: &source) { lines.append($0) }
+
+        XCTAssertEqual(lines, ["first", "second", ""])
     }
 
     func testSingleChunkLinesPreserveBufferAndOversizeSemantics() throws {
