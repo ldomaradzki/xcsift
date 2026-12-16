@@ -1432,6 +1432,77 @@ final class ParsingTests: XCTestCase {
         XCTAssertEqual(result.failedTests.map(\.duration), [0.001, 0.001, 0.002])
     }
 
+    // `Executed N tests, with M failures` counts assertions, and one test can fail several.
+    func testXCTestWithSeveralFailuresCountsAsOneFailedTest() {
+        let parser = OutputParser()
+        let input = """
+            Test Case '-[PTests.U testPasses]' started.
+            Test Case '-[PTests.U testPasses]' passed (0.001 seconds).
+            Test Case '-[PTests.U testThreeFailures]' started.
+            /repo/Tests/PTests/T.swift:40: error: -[PTests.U testThreeFailures] : failed - one
+            /repo/Tests/PTests/T.swift:41: error: -[PTests.U testThreeFailures] : failed - two
+            /repo/Tests/PTests/T.swift:42: error: -[PTests.U testThreeFailures] : failed - three
+            Test Case '-[PTests.U testThreeFailures]' failed (0.002 seconds).
+            Test Suite 'U' failed at 2026-10-29 08:24:16.064.
+            \t Executed 2 tests, with 3 failures (0 unexpected) in 0.003 (0.004) seconds
+            Test Suite 'PTests.xctest' failed at 2026-10-29 08:24:16.064.
+            \t Executed 2 tests, with 3 failures (0 unexpected) in 0.003 (0.004) seconds
+            Test Suite 'All tests' failed at 2026-10-29 08:24:16.064.
+            \t Executed 2 tests, with 3 failures (0 unexpected) in 0.003 (0.005) seconds
+            """
+
+        let result = parser.parse(input: input)
+
+        XCTAssertEqual(result.status, "failed")
+        XCTAssertEqual(result.summary.failedTests, 1)
+        XCTAssertEqual(result.summary.passedTests, 1)
+        XCTAssertEqual(result.failedTests.map(\.test), ["PTests.U testThreeFailures"])
+    }
+
+    // With `-retry-tests-on-failure`, XCTest counts every attempt as an executed test.
+    func testRetriedXCTestCountsEveryAttempt() {
+        let parser = OutputParser()
+        let attempt = """
+            /repo/Tests/PTests/T.swift:40: error: -[PTests.U testFlaky] : failed - one
+            /repo/Tests/PTests/T.swift:41: error: -[PTests.U testFlaky] : failed - two
+            Test Case '-[PTests.U testFlaky]' failed (0.002 seconds).
+            """
+        let input = """
+            \(attempt)
+            \(attempt)
+            Test Case '-[PTests.U testFlaky]' passed (0.001 seconds).
+            Test Suite 'PTests.xctest' failed at 2026-10-29 08:24:16.064.
+            \t Executed 3 tests, with 4 failures (0 unexpected) in 0.005 (0.006) seconds
+            """
+
+        let result = parser.parse(input: input)
+
+        XCTAssertEqual(result.summary.failedTests, 2)
+        XCTAssertEqual(result.summary.passedTests, 1)
+    }
+
+    func testFailedXCTestsAreCountedPerBundle() {
+        let parser = OutputParser()
+        let input = """
+            Test Case '-[ATests.A testFails]' started.
+            /repo/Tests/ATests/A.swift:10: error: -[ATests.A testFails] : failed - one
+            /repo/Tests/ATests/A.swift:11: error: -[ATests.A testFails] : failed - two
+            Test Case '-[ATests.A testFails]' failed (0.002 seconds).
+            Test Suite 'ATests.xctest' failed at 2026-10-29 08:24:16.064.
+            \t Executed 3 tests, with 2 failures (0 unexpected) in 0.003 (0.004) seconds
+            Test Case '-[BTests.B testFails]' started.
+            /repo/Tests/BTests/B.swift:10: error: -[BTests.B testFails] : failed - one
+            Test Case '-[BTests.B testFails]' failed (0.002 seconds).
+            Test Suite 'BTests.xctest' failed at 2026-10-29 08:24:17.064.
+            \t Executed 2 tests, with 1 failure (0 unexpected) in 0.003 (0.004) seconds
+            """
+
+        let result = parser.parse(input: input)
+
+        XCTAssertEqual(result.summary.failedTests, 2)
+        XCTAssertEqual(result.summary.passedTests, 3)
+    }
+
     // Xcode's console transcript indents the failure under its task.
     func testIndentedXCTFailIsAFailedTest() {
         let parser = OutputParser()

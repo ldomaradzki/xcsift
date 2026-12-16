@@ -135,6 +135,9 @@ public struct LineParser: Sendable {
     // A failed run summary counts issues, not tests, so the run's failed tests are kept apart.
     private var swiftTestingFailedTestsInRun: Set<String> = []
     private var startedSwiftTestingTests: Set<String> = []
+    // An XCTest summary counts failures, not tests, so the bundle's failed tests are kept apart too.
+    // Every result line counts, because a retried test counts as executed once per attempt.
+    private var xctestFailedTestsInBundle: Int = 0
     private var lastCompletedXCTestSuiteKey: String?
 
     /// Swift Testing test cases the log reported as passing. A parameterised test reports its
@@ -942,6 +945,7 @@ public struct LineParser: Sendable {
         // Failed test
         if candidates.contains(.test), let failed = parseFailedTest(line) {
             if lastStartedTestName == failed.test { lastStartedTestName = nil }
+            if line.hasPrefix(XcodebuildSymbols.testCasePrefix) { xctestFailedTestsInBundle += 1 }
             return .testFailed(failed)
         }
 
@@ -2385,6 +2389,12 @@ public struct LineParser: Sendable {
             lastCompletedXCTestSuiteName = nil
             lastCompletedXCTestSuiteKey = nil
 
+            // `with M failures` counts failures, and one test can record several. The tests that the
+            // bundle reported as failed are the count; the failures stand in only when no test line came.
+            let failedCount =
+                xctestFailedTestsInBundle == 0 ? failureCount : min(xctestFailedTestsInBundle, failureCount)
+            if suiteName.hasSuffix(".xctest") { xctestFailedTestsInBundle = 0 }
+
             // A repeat of a completion already counted carries no new tests.
             if let completionKey, !seenXCTestSuiteCompletions.insert(completionKey).inserted {
                 return nil
@@ -2394,7 +2404,7 @@ public struct LineParser: Sendable {
                 return .testSuiteCompleted(
                     suiteName: suiteName,
                     executed: executed,
-                    failed: failureCount,
+                    failed: failedCount,
                     duration: duration
                 )
             }
