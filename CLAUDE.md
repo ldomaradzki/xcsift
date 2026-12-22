@@ -558,6 +558,13 @@ explicitly:
     (`Executed 10 tests, with 1 test skipped and 5 failures`).
     `LineParser` subtracts the skipped tests from the executed count of `.testSuiteCompleted`,
     so they are not counted as passed
+  - **Failures are not tests**: `Executed 2 tests, with 3 failures` counts assertions,
+    and one test can fail several.
+    `LineParser` counts the `Test Case '…' failed (` lines since the `started` line of each suite,
+    so a class, a bundle and `All tests` each report their own failed tests.
+    A retried test counts once per attempt, as XCTest counts it in `Executed`.
+    Xcode's console log indents these lines and prints them once before the bundle starts.
+    The failure count is the upper limit, and it stands in when the log has no such lines (xcbeautify)
   - **Swift Testing console symbols**: SF Symbols from Private Use Area (macOS) with Unicode fallbacks (Linux)
     - `details` line: `􀄵` U+100135 (macOS) / `↳` U+21B3 (Linux) — carries `#expect` custom comments
     - `fail` line: `􀢄` U+100884 (macOS) / `✘` U+2718 (Linux)

@@ -1503,6 +1503,60 @@ final class ParsingTests: XCTestCase {
         XCTAssertEqual(result.summary.passedTests, 3)
     }
 
+    // Xcode's console transcript indents every line, prints the result lines once before the bundle
+    // starts, and repeats the whole block under `Summary:`.
+    func testIndentedXCTestWithSeveralFailuresCountsAsOneFailedTest() {
+        let parser = OutputParser()
+        let testLines = """
+                Test Case '-[PTests.U testPasses]' passed (0.001 seconds).
+                /repo/Tests/PTests/T.swift:40: error: -[PTests.U testThreeFailures] : failed - one
+                /repo/Tests/PTests/T.swift:41: error: -[PTests.U testThreeFailures] : failed - two
+                /repo/Tests/PTests/T.swift:42: error: -[PTests.U testThreeFailures] : failed - three
+                Test Case '-[PTests.U testThreeFailures]' failed (0.002 seconds).
+            """
+        let block = """
+                Test Suite 'All tests' started at 2026-10-29 08:24:16.060.
+                Test Suite 'PTests.xctest' started at 2026-10-29 08:24:16.060.
+                Test Suite 'U' started at 2026-10-29 08:24:16.060.
+            \(testLines)
+                Test Suite 'U' failed at 2026-10-29 08:24:16.064.
+                \t Executed 2 tests, with 3 failures (0 unexpected) in 0.003 (0.004) seconds
+                Test Suite 'PTests.xctest' failed at 2026-10-29 08:24:16.064.
+                \t Executed 2 tests, with 3 failures (0 unexpected) in 0.003 (0.004) seconds
+                Test Suite 'All tests' failed at 2026-10-29 08:24:16.064.
+                \t Executed 2 tests, with 3 failures (0 unexpected) in 0.003 (0.005) seconds
+            """
+
+        let result = parser.parse(input: [testLines, block, block].joined(separator: "\n"))
+
+        XCTAssertEqual(result.summary.failedTests, 1)
+        XCTAssertEqual(result.summary.passedTests, 1)
+    }
+
+    // Xcode's console log repeats completions. A repeat must not drop the failures of the next bundle.
+    func testRepeatedBundleCompletionKeepsTheFailedTestsOfTheNextBundle() {
+        let parser = OutputParser()
+        let completionOfA = """
+            Test Suite 'ATests.xctest' passed at 2026-10-29 08:24:16.064.
+            \t Executed 1 test, with 0 failures (0 unexpected) in 0.003 (0.004) seconds
+            """
+        let failedAttempt = "Test Case '-[BTests.B testFlaky]' failed (0.002 seconds)."
+        let input = """
+            \(completionOfA)
+            \(failedAttempt)
+            \(failedAttempt)
+            \(completionOfA)
+            \(failedAttempt)
+            Test Suite 'BTests.xctest' failed at 2026-10-29 08:24:17.064.
+            \t Executed 3 tests, with 3 failures (0 unexpected) in 0.003 (0.004) seconds
+            """
+
+        let result = parser.parse(input: input)
+
+        XCTAssertEqual(result.summary.failedTests, 3)
+        XCTAssertEqual(result.summary.passedTests, 1)
+    }
+
     // Xcode's console transcript indents the failure under its task.
     func testIndentedXCTFailIsAFailedTest() {
         let parser = OutputParser()
