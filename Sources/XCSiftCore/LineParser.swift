@@ -135,6 +135,13 @@ public struct LineParser: Sendable {
     // A failed run summary counts issues, not tests, so the run's failed tests are kept apart.
     private var swiftTestingFailedTestsInRun: Set<String> = []
     private var startedSwiftTestingTests: Set<String> = []
+    // An XCTest summary counts failures, not tests, so the failed tests are kept apart too.
+    // Every result line counts, because a retried test counts as executed once per attempt.
+    // A suite's own count is the difference from the value at its start, because suites nest.
+    private var xctestFailedTests: Int = 0
+    private var xctestFailedTestsAtSuiteStart: [String: Int] = [:]
+    // The start of a suite whose `started` line is not in the log.
+    private var xctestFailedTestsAtLastBundleEnd: Int = 0
     private var lastCompletedXCTestSuiteKey: String?
 
     /// Swift Testing test cases the log reported as passing. A parameterised test reports its
@@ -903,6 +910,8 @@ public struct LineParser: Sendable {
         // passed. The absorbed assertion still reads like a failure (`XCTAssertTrue failed`).
         if candidates.contains(.expectedFailure), isExpectedFailureReport(line) { return nil }
 
+        if candidates.contains(.test) { tallyXCTestFailedTests(line) }
+
         // Suite name tracking (state only, no event emitted)
         if candidates.contains(.test), let suiteName = parseCompletedXCTestSuiteName(line) {
             lastCompletedXCTestSuiteName = suiteName
@@ -1291,6 +1300,23 @@ public struct LineParser: Sendable {
     }
 
     // MARK: - XCTest suite name tracking
+
+    /// Counts the `Test Case '…' failed (` lines, and records the count at the start of each suite.
+    /// Xcode's console log indents these lines, and prints the results once before the bundle starts.
+    private mutating func tallyXCTestFailedTests(_ line: String) {
+        let content = withoutIndentation(Substring(line))
+        if content.hasPrefix(XcodebuildSymbols.testCasePrefix) {
+            if content.contains(XcodebuildSymbols.testFailedSuffix) { xctestFailedTests += 1 }
+        } else if let prefix = content.range(of: XcodebuildSymbols.testSuitePrefix),
+            let suffix = content.range(
+                of: XcodebuildSymbols.testSuiteStartedSuffix,
+                range: prefix.upperBound ..< content.endIndex
+            )
+        {
+            xctestFailedTestsAtSuiteStart[String(content[prefix.upperBound ..< suffix.lowerBound])] =
+                xctestFailedTests
+        }
+    }
 
     private func parseCompletedXCTestSuiteName(_ line: String) -> String? {
         guard
@@ -2390,11 +2416,19 @@ public struct LineParser: Sendable {
                 return nil
             }
 
+            // `with M failures` counts failures, and one test can record several. The tests that the
+            // suite reported as failed are the count; the failures stand in only when no test line came.
+            let failedTests =
+                xctestFailedTests
+                - (xctestFailedTestsAtSuiteStart[suiteName] ?? xctestFailedTestsAtLastBundleEnd)
+            let failedCount = failedTests == 0 ? failureCount : min(failedTests, failureCount)
+            if suiteName.hasSuffix(".xctest") { xctestFailedTestsAtLastBundleEnd = xctestFailedTests }
+
             if let executed = executedCount {
                 return .testSuiteCompleted(
                     suiteName: suiteName,
                     executed: executed,
-                    failed: failureCount,
+                    failed: failedCount,
                     duration: duration
                 )
             }

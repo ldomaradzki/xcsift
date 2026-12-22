@@ -524,6 +524,53 @@ final class LineParserTests: XCTestCase {
         XCTAssertEqual(result.status, "success")
         XCTAssertEqual(result.summary.errors, 0)
     }
+
+    // MARK: - XCTest suite totals
+
+    func testEachXCTestSuiteReportsItsOwnFailedTests() {
+        var parser = LineParser()
+        let log = """
+            Test Suite 'All tests' started at 2026-10-29 08:24:16.060.
+            Test Suite 'ATests.xctest' started at 2026-10-29 08:24:16.060.
+            Test Suite 'A1' started at 2026-10-29 08:24:16.060.
+            Test Case '-[ATests.A1 testOne]' failed (0.002 seconds).
+            Test Case '-[ATests.A1 testTwo]' failed (0.002 seconds).
+            Test Suite 'A1' failed at 2026-10-29 08:24:16.064.
+            \t Executed 2 tests, with 2 failures (0 unexpected) in 0.003 (0.004) seconds
+            Test Suite 'A2' started at 2026-10-29 08:24:16.064.
+            Test Case '-[ATests.A2 testThreeFailures]' failed (0.002 seconds).
+            Test Suite 'A2' failed at 2026-10-29 08:24:16.065.
+            \t Executed 1 test, with 3 failures (0 unexpected) in 0.003 (0.004) seconds
+            Test Suite 'ATests.xctest' failed at 2026-10-29 08:24:16.065.
+            \t Executed 3 tests, with 5 failures (0 unexpected) in 0.006 (0.008) seconds
+            Test Suite 'BTests.xctest' started at 2026-10-29 08:24:16.066.
+            Test Suite 'B' started at 2026-10-29 08:24:16.066.
+            Test Case '-[BTests.B testTwoFailures]' failed (0.002 seconds).
+            Test Suite 'B' failed at 2026-10-29 08:24:16.067.
+            \t Executed 1 test, with 2 failures (0 unexpected) in 0.003 (0.004) seconds
+            Test Suite 'BTests.xctest' failed at 2026-10-29 08:24:16.067.
+            \t Executed 1 test, with 2 failures (0 unexpected) in 0.003 (0.004) seconds
+            Test Suite 'All tests' failed at 2026-10-29 08:24:16.067.
+            \t Executed 4 tests, with 7 failures (0 unexpected) in 0.009 (0.012) seconds
+            """
+
+        var totals: [String] = []
+        for line in log.split(separator: "\n") {
+            if case .consumed(.testSuiteCompleted(let suiteName, let executed, let failed, _)) = parser.feed(
+                String(line)
+            ) {
+                totals.append("\(suiteName): \(failed) of \(executed)")
+            }
+        }
+
+        XCTAssertEqual(
+            totals,
+            [
+                "A1: 2 of 2", "A2: 1 of 1", "ATests.xctest: 3 of 3", "B: 1 of 1", "BTests.xctest: 1 of 1",
+                "All tests: 4 of 4",
+            ]
+        )
+    }
 }
 
 // MARK: - Equatable conformances for test assertions
