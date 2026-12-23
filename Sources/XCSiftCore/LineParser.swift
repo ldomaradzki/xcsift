@@ -1600,6 +1600,7 @@ public struct LineParser: Sendable {
 
     static let warningFormatNeedle = UTF8Needle(XcodebuildSymbols.warningFormat)
     static let errorFormatNeedle = UTF8Needle(XcodebuildSymbols.errorFormat)
+    static let compilerFatalErrorFormatNeedle = UTF8Needle(XcodebuildSymbols.compilerFatalErrorFormat)
     static let noteFormatNeedle = UTF8Needle(XcodebuildSymbols.noteFormat)
     static let xctestBundleNeedle = UTF8Needle(".xctest")
 
@@ -1738,7 +1739,9 @@ public struct LineParser: Sendable {
         if isRuntimeLogNoise(line) { return nil }
         if line.hasPrefix(" "), line.contains("|") || line.contains("`") { return nil }
 
-        if let errorRange = Self.range(of: Self.errorFormatNeedle, in: line) {
+        if let errorRange = Self.range(of: Self.errorFormatNeedle, in: line)
+            ?? Self.range(of: Self.compilerFatalErrorFormatNeedle, in: line)
+        {
             let location = parseLocation(line[..<errorRange.lowerBound])
             return BuildError(
                 file: String(location.file),
@@ -1777,6 +1780,10 @@ public struct LineParser: Sendable {
 
         if line.hasPrefix("error: ") {
             return BuildError(file: nil, line: nil, message: String(line.dropFirst(7)), column: nil)
+        }
+
+        if line.hasPrefix("fatal error: ") {
+            return BuildError(file: nil, line: nil, message: String(line.dropFirst(13)), column: nil)
         }
 
         if line.contains("Command PhaseScriptExecution failed with a nonzero exit") {

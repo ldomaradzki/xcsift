@@ -7,6 +7,10 @@ enum XcodebuildSymbols {
     static let errorFormat = ": error: "
     static let warningFormat = ": warning: "
     static let noteFormat = ": note: "
+    /// clang's form for an error it cannot recover from, such as a missing header:
+    /// `<file>:<line>:<column>: fatal error: 'Missing.h' file not found`.
+    static let compilerFatalErrorFormat = ": fatal error: "
+    /// The Swift runtime's form for a crash, with a capital F and no column.
     static let fatalErrorFormat = ": Fatal error: "
     static let fatalErrorSuffix = ": Fatal error"
 
