@@ -207,6 +207,26 @@ final class FailedCommandTests: XCTestCase {
         XCTAssertEqual(result.errors.map(\.message), ["cannot find 'undefined' in scope"])
     }
 
+    /// clang writes `fatal error:` for a missing header, and that explains the failure too.
+    func testAClangFatalErrorExplainsTheFailure() {
+        let input = """
+            CompileC /p/Foo.o /src/App/Foo.m normal arm64 objective-c (in target 'App' from project 'App')
+                cd /src/App
+            /src/App/Foo.m:1:9: fatal error: 'Bar/Bar.h' file not found
+            #import <Bar/Bar.h>
+                    ^~~~~~~~~~~
+            1 error generated.
+            Command CompileC failed with a nonzero exit code
+            ** BUILD FAILED **
+            """
+
+        let result = OutputParser().parse(input: input)
+
+        XCTAssertEqual(result.errors.map(\.message), ["'Bar/Bar.h' file not found"])
+        XCTAssertEqual(result.errors.first?.file, "/src/App/Foo.m")
+        XCTAssertEqual(result.errors.first?.line, 1)
+    }
+
     /// The linker's own errors explain `Command Ld failed`.
     func testAFailedLinkIsExplainedByItsLinkerErrors() {
         let input = """

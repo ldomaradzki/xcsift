@@ -1964,6 +1964,44 @@ final class ParsingTests: XCTestCase {
         XCTAssertEqual(result.errors[0].message, "Fatal error")
     }
 
+    /// `swift build` prints no other `error:` line when clang cannot find a header.
+    func testParseClangFatalError() {
+        let parser = OutputParser()
+        let input = """
+            In file included from /src/App/Sources/Legacy/legacy.c:1:
+            /src/App/Sources/Legacy/include/legacy.h:2:10: fatal error: 'missing.h' file not found
+                2 | #include "missing.h"
+                  |          ^~~~~~~~~~~
+            1 error generated.
+            [2/7] Compiling Legacy legacy.c
+            """
+
+        let result = parser.parse(input: input)
+
+        XCTAssertEqual(result.status, "failed")
+        XCTAssertEqual(result.errors.count, 1)
+        XCTAssertEqual(result.errors.first?.file, "/src/App/Sources/Legacy/include/legacy.h")
+        XCTAssertEqual(result.errors.first?.line, 2)
+        XCTAssertEqual(result.errors.first?.column, 10)
+        XCTAssertEqual(result.errors.first?.message, "'missing.h' file not found")
+        XCTAssertEqual(result.failedTests.count, 0)
+    }
+
+    func testParseClangFatalErrorWithoutLocation() {
+        let parser = OutputParser()
+        let input = "fatal error: too many errors emitted, stopping now [-ferror-limit=]"
+
+        let result = parser.parse(input: input)
+
+        XCTAssertEqual(result.status, "failed")
+        XCTAssertEqual(result.errors.count, 1)
+        XCTAssertNil(result.errors.first?.file)
+        XCTAssertEqual(
+            result.errors.first?.message,
+            "too many errors emitted, stopping now [-ferror-limit=]"
+        )
+    }
+
     func testParseFatalErrorSkipsXctestLogLine() {
         let parser = OutputParser()
         let input =
