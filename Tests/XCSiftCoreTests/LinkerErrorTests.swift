@@ -203,6 +203,21 @@ final class LinkerErrorTests: XCTestCase {
         XCTAssertTrue(result.linkerErrors[0].message.contains("framework not found"))
     }
 
+    /// The linker of Xcode 15 and later quotes the name.
+    func testParseQuotedFrameworkNotFound() {
+        let parser = OutputParser()
+        let input = """
+            ld: framework 'SomeFramework' not found
+            clang: error: linker command failed with exit code 1 (use -v to see invocation)
+            """
+
+        let result = parser.parse(input: input)
+
+        XCTAssertEqual(result.status, "failed")
+        XCTAssertEqual(result.summary.linkerErrors, 1)
+        XCTAssertEqual(result.linkerErrors.map(\.message), ["framework 'SomeFramework' not found"])
+    }
+
     // MARK: - Library Not Found
 
     func testParseLibraryNotFound() {
@@ -217,6 +232,36 @@ final class LinkerErrorTests: XCTestCase {
         XCTAssertEqual(result.status, "failed")
         XCTAssertEqual(result.linkerErrors.count, 1)
         XCTAssertTrue(result.linkerErrors[0].message.contains("library not found"))
+    }
+
+    /// The linker of Xcode 15 and later quotes the name and leaves out the `-l`.
+    func testParseQuotedLibraryNotFound() {
+        let parser = OutputParser()
+        let input = """
+            ld: library 'somelib' not found
+            clang: error: linker command failed with exit code 1 (use -v to see invocation)
+            """
+
+        let result = parser.parse(input: input)
+
+        XCTAssertEqual(result.status, "failed")
+        XCTAssertEqual(result.summary.linkerErrors, 1)
+        XCTAssertEqual(result.linkerErrors.map(\.message), ["library 'somelib' not found"])
+    }
+
+    /// A missing auto-linked framework is a warning, and the same words end its line.
+    func testMissingAutoLinkedFrameworkIsNotALinkerError() {
+        let parser = OutputParser()
+        let input = """
+            ld: warning: Could not find or use auto-linked framework 'SomeFramework': framework 'SomeFramework' not found
+            ** BUILD SUCCEEDED **
+            """
+
+        let result = parser.parse(input: input)
+
+        XCTAssertEqual(result.status, "success")
+        XCTAssertEqual(result.summary.warnings, 1)
+        XCTAssertTrue(result.linkerErrors.isEmpty)
     }
 
     // MARK: - Mixed Errors

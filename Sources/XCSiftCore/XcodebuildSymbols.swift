@@ -114,6 +114,11 @@ enum XcodebuildSymbols {
     static let referencedFrom = "\", referenced from:"
     static let frameworkNotFound = "ld: framework not found "
     static let libraryNotFound = "ld: library not found for "
+    // The linker of Xcode 15 and later writes `ld: library 'foo' not found` and
+    // `ld: framework 'Foo' not found` instead.
+    static let quotedFrameworkPrefix = "ld: framework '"
+    static let quotedLibraryPrefix = "ld: library '"
+    static let quotedNotFoundSuffix = "' not found"
     static let duplicateSymbolSingle = "duplicate symbol '"
     static let duplicateSymbolDouble = "duplicate symbol \""
 
