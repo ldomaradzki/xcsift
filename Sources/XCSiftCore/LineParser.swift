@@ -1156,6 +1156,13 @@ public struct LineParser: Sendable {
             return .linkerError(LinkerError(message: "library not found for \(library)"))
         }
 
+        if trimmed.hasPrefix(XcodebuildSymbols.quotedFrameworkPrefix)
+            || trimmed.hasPrefix(XcodebuildSymbols.quotedLibraryPrefix),
+            trimmed.hasSuffix(XcodebuildSymbols.quotedNotFoundSuffix)
+        {
+            return .linkerError(LinkerError(message: String(trimmed.dropFirst("ld: ".count))))
+        }
+
         if trimmed.hasPrefix(XcodebuildSymbols.duplicateSymbolSingle)
             || trimmed.hasPrefix(XcodebuildSymbols.duplicateSymbolDouble)
         {
